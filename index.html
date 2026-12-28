@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Browser Minecraft</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #87ceeb; overflow: hidden; font-family: system-ui, sans-serif; }
+  #app { position: fixed; inset: 0; }
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+  #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
+  #crosshair::after { top: 8px; left: 0; height: 2px; width: 18px; }
+  #hotbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; background: #000a; border-radius: 8px; }
+  .slot { width: 46px; height: 46px; border: 2px solid #ffffff55; border-radius: 6px; image-rendering: pixelated; }
+  .slot.on { border-color: #fff; background: #ffffff22; }
+  #hud { position: fixed; left: 10px; top: 10px; color: #fff; text-shadow: 0 1px 2px #000; font-size: 13px; line-height: 1.5; pointer-events: none; white-space: pre-line; }
+  #menu { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0f14cc; color: #fff; text-align: center; }
+  #menu h1 { font-size: 34px; margin: 0 0 6px; }
+  #menu p { margin: 4px 0; color: #cfd8e3; }
+  #play { margin-top: 18px; padding: 12px 26px; font-size: 17px; border: 0; border-radius: 10px; background: #58c15a; color: #08210a; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="crosshair"></div>
+  <div id="hud"></div>
+  <div id="hotbar"></div>
+  <div id="menu">
+    <div>
+      <h1>Browser Minecraft</h1>
+      <p>Click to play. WASD to move, space to jump, mouse to look.</p>
+      <p>Left click breaks a block. Right click places one. 1 to 9 picks a block.</p>
+      <p>F toggles fly, R resets the world.</p>
+      <button id="play">Play</button>
+    </div>
+  </div>
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
