@@ -92,15 +92,21 @@ if (hasSave()) {
   }
 }
 
+let lastSave = loaded ? { ok: true, quiet: true } : null;
+let saveLabel = loaded ? 'loaded' : 'not saved yet';
+
 const autoSave = startAutoSave(world, player, {
   every: 30,
   time: () => night.time,
-  onSave: (res) => { lastSave = res; },
+  onSave: (res) => {
+    lastSave = res;
+    saveLabel = res && res.ok ? 'saved' : 'save refused';
+  },
 });
-let lastSave = loaded ? { ok: true, quiet: true } : null;
 
 function markDirty() {
   autoSave.markDirty();
+  saveLabel = 'not saved yet';
 }
 
 const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
@@ -229,9 +235,7 @@ function frame() {
     fpsFrames = 0;
   }
 
-  const saved = autoSave.lastResult;
-  const saveLine = autoSave.dirty ? 'not saved yet' : (saved && saved.ok ? 'saved' : 'save: browser refused');
-  setHud(hudEl, `fps ${fps}  x ${player.x.toFixed(1)} y ${player.y.toFixed(1)} z ${player.z.toFixed(1)}  ${player.fly ? 'fly' : 'walk'}\nblock: ${BLOCKS[HOTBAR[selected]].name}   time ${night.clock()}   ${saveLine}`);
+  setHud(hudEl, `fps ${fps}  x ${player.x.toFixed(1)} y ${player.y.toFixed(1)} z ${player.z.toFixed(1)}  ${player.fly ? 'fly' : 'walk'}\nblock: ${BLOCKS[HOTBAR[selected]].name}   time ${night.clock()}   ${saveLabel}`);
 
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
