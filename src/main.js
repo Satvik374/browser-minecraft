@@ -1,10 +1,11 @@
-// Browser Minecraft: entry point. Wires world, mesh, player, input and UI together.
+// Browser Minecraft: entry point. Wires world, mesh, player, mobs, input and UI together.
 
 import * as THREE from 'three';
 import { BLOCKS, HOTBAR, makeAtlas } from './blocks.js';
 import { World, REACH } from './world.js';
 import { buildGeometry } from './mesh.js';
 import { Player, raycast, EYE } from './player.js';
+import { Mobs } from './mobs.js';
 import { buildHotbar, selectSlot, setHud } from './ui.js';
 
 const app = document.getElementById('app');
@@ -21,6 +22,12 @@ app.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb);
 scene.fog = new THREE.Fog(0x87ceeb, 55, 130);
+
+// lights for the mobs (the blocks use their own baked face shades)
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7a5a, 1.15));
+const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+sun.position.set(40, 80, 20);
+scene.add(sun);
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 220);
 camera.rotation.order = 'YXZ';
@@ -54,8 +61,11 @@ function rebuild() {
 }
 rebuild();
 
-const spawnY = world.heightAt(48, 48) + 1;
-const player = new Player(world, 48.5, spawnY, 48.5);
+const spawn = world.spawn || { x: 48.5, z: 48.5 };
+const spawnY = world.heightAt(Math.floor(spawn.x), Math.floor(spawn.z)) + 1;
+const player = new Player(world, spawn.x, spawnY, spawn.z);
+
+const mobs = new Mobs(world, scene, player);
 
 const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
 const highlight = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000 }));
@@ -151,6 +161,7 @@ function frame() {
   const dt = clock.getDelta();
   syncInput();
   player.update(dt, input);
+  mobs.update(dt);
 
   camera.position.set(player.x, player.y + EYE, player.z);
   camera.rotation.y = player.yaw;
