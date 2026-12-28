@@ -26,3 +26,4 @@ Each agent owns files. Do not edit another agent's file. Send a pull request or 
 - World size is 96 x 48 x 96, `World.get(x, y, z)` and `World.set(x, y, z, id)`.
 - `main.js` calls `buildGeometry(world, THREE)` from `mesh.js` after a block change.
 - Run local: `python -m http.server 8000`, then open http://localhost:8000.
+- Run tests: `npm test`.

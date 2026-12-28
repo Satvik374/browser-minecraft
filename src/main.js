@@ -102,6 +102,12 @@ const autoSave = startAutoSave(world, player, {
     lastSave = res;
     saveLabel = res && res.ok ? 'saved' : 'save refused';
   },
+  onLoad: (res) => {
+    if (!res || !res.ok) return;
+    rebuild();
+    if (Number.isFinite(res.time)) night.setTime(res.time);
+    saveLabel = 'loaded';
+  },
 });
 
 function markDirty() {
@@ -122,6 +128,8 @@ const input = { forward: false, back: false, left: false, right: false, jump: fa
 
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
+  if (e.code === 'Space') e.preventDefault();
+  if (e.repeat) return;
   if (e.code >= 'Digit1' && e.code <= 'Digit9') {
     const i = Number(e.code.slice(5)) - 1;
     if (i < HOTBAR.length) { selected = i; selectSlot(hotbarEl, selected); }
@@ -139,7 +147,6 @@ window.addEventListener('keydown', (e) => {
     clearSave();
     markDirty();
   }
-  if (e.code === 'Space') e.preventDefault();
 });
 
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -177,6 +184,9 @@ function aim() {
 
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (!locked) return;
+  // A left click on a mob hurts the mob (handled in mobs.js); do not also
+  // break the block behind it.
+  if (e.button === 0 && mobs.pickMob()) return;
   const hit = aim();
   if (!hit) return;
   if (e.button === 0) {

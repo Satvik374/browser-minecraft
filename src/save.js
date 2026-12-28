@@ -13,7 +13,8 @@
 //   loadGame(world, player);
 //
 // The game saves itself every 30 seconds when something changed, and when the
-// tab goes away. Keys: F5 saves now, F9 loads.
+// tab goes away. Keys: F5 saves now, F9 loads. Pass onSave / onLoad callbacks
+// to startAutoSave when the caller needs to rebuild its scene after a save key.
 
 import { SX, SY, SZ } from './world.js';
 
@@ -288,6 +289,7 @@ export class AutoSave {
     this.dirty = true;
     this.lastResult = null;
     this.onSave = typeof o.onSave === 'function' ? o.onSave : null;
+    this.onLoad = typeof o.onLoad === 'function' ? o.onLoad : null;
     this.bind();
   }
 
@@ -303,6 +305,17 @@ export class AutoSave {
     if (this.onSave) {
       try {
         this.onSave(res, quiet);
+      } catch (e) {}
+    }
+    return res;
+  }
+
+  load(quiet) {
+    const res = loadGame(this.world, this.player);
+    if (res.ok) this.dirty = false;
+    if (this.onLoad) {
+      try {
+        this.onLoad(res, quiet);
       } catch (e) {}
     }
     return res;
@@ -332,7 +345,7 @@ export class AutoSave {
         this.save(false);
       } else if (ev.code === 'F9') {
         ev.preventDefault();
-        loadGame(this.world, this.player);
+        this.load(false);
       }
     });
   }
