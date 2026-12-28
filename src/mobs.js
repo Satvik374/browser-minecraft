@@ -19,7 +19,7 @@
 
 import * as THREE from 'three';
 
-const COUNT = 12;            // pigs and zombies together
+const COUNT = 12;           // pigs and zombies together
 const SPAWN_NEAR = 6;
 const SPAWN_FAR = 20;
 const KEEP_FAR = 42;
@@ -27,7 +27,7 @@ const LOOK_AT_YOU = 9;
 const ZOMBIE_SIGHT = 10;
 const GRAVITY = -22;
 const MAX_FALL = 30;
-const REACH = 5;             // how far a click can hit
+const REACH = 5;            // how far a click can hit
 const HIT_DAMAGE = 5;
 const RESPAWN_SECONDS = 15;
 const EYE = 1.62;
@@ -168,8 +168,8 @@ export class Mobs {
       walk: 0,
       phase: rand(0, Math.PI * 2),
       health: TYPES[type].health,
-      hurt: 0,           // seconds of red flash left
-      dying: 0,          // seconds of falling over left
+      hurt: 0,          // seconds of red flash left
+      dying: 0,         // seconds of falling over left
       dead: false,
       respawn: 0,
       legs: built.legs,
@@ -246,11 +246,12 @@ export class Mobs {
       const flat = Math.hypot(mx, mz);
       if (flat < 0.2 || flat > REACH + 1) continue;
       const aim = (mx / flat) * dnx + (mz / flat) * dnz;
-      if (aim < 0.9) continue;                          // more than about 25 degrees off
-      const along = flat / flatDir;                    // distance along the ray to that spot
+      if (aim < 0.9) continue;                     // more than about 25 degrees off
+      const along = flat / flatDir;                // distance along the ray to that spot
       if (along > REACH || along >= bestT) continue;
-      const yAt = ey + dir.y * along;                  // where the ray is at that distance
-      // A generous height window, so a click near the animal counts.
+      const yAt = ey + dir.y * along;              // where the ray is at that distance
+      // A generous height window, so a click near the animal counts and a
+      // player does not have to aim like a sniper to kill a pig.
       if (yAt < m.y - 0.5 || yAt > m.y + t.h + 1.2) continue;
       best = m;
       bestT = along;
