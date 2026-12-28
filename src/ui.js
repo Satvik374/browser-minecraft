@@ -12,7 +12,7 @@ export function buildHotbar(container, atlas, hotbar) {
     const c = document.createElement('canvas');
     c.width = 40; c.height = 40;
     const ctx = c.getContext('2d');
-    const tile = def.tiles[2];
+    const tile = def.tiles[0];
     const sx = (tile % ATLAS_COLS) * TILE;
     const sy = Math.floor(tile / ATLAS_COLS) * TILE;
     ctx.imageSmoothingEnabled = false;

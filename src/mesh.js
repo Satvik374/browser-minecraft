@@ -5,11 +5,11 @@ import { BLOCKS, tileUV } from './blocks.js';
 // dir, side index in BLOCKS.tiles (0 top, 1 bottom, 2 side), shade, corners
 const FACES = [
   { dir: [0, 1, 0], side: 0, shade: 1.0, corners: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]] },
-  { dir: [0, -1, 0], side: 1, shade: 0.5, corners: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
-  { dir: [1, 0, 0], side: 2, shade: 0.78, corners: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]] },
-  { dir: [-1, 0, 0], side: 2, shade: 0.78, corners: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
-  { dir: [0, 0, 1], side: 2, shade: 0.88, corners: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
-  { dir: [0, 0, -1], side: 2, shade: 0.88, corners: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]] },
+  { dir: [0, -1, 0], side: 1, shade: 0.62, corners: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
+  { dir: [1, 0, 0], side: 2, shade: 0.86, corners: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]] },
+  { dir: [-1, 0, 0], side: 2, shade: 0.86, corners: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
+  { dir: [0, 0, 1], side: 2, shade: 0.93, corners: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
+  { dir: [0, 0, -1], side: 2, shade: 0.93, corners: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]] },
 ];
 
 const UVS = [[0, 0], [1, 0], [1, 1], [0, 1]];
