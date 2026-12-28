@@ -1,0 +1,180 @@
+// Browser Minecraft: entry point. Wires world, mesh, player, input and UI together.
+
+import * as THREE from 'three';
+import { BLOCKS, HOTBAR, makeAtlas } from './blocks.js';
+import { World, REACH } from './world.js';
+import { buildGeometry } from './mesh.js';
+import { Player, raycast, EYE } from './player.js';
+import { buildHotbar, selectSlot, setHud } from './ui.js';
+
+const app = document.getElementById('app');
+const menu = document.getElementById('menu');
+const playBtn = document.getElementById('play');
+const hotbarEl = document.getElementById('hotbar');
+const hudEl = document.getElementById('hud');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 55, 130);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.08, 220);
+camera.rotation.order = 'YXZ';
+
+const atlas = makeAtlas();
+const texture = new THREE.CanvasTexture(atlas);
+texture.magFilter = THREE.NearestFilter;
+texture.minFilter = THREE.NearestFilter;
+texture.colorSpace = THREE.SRGBColorSpace;
+
+const material = new THREE.MeshBasicMaterial({
+  map: texture,
+  vertexColors: true,
+  side: THREE.DoubleSide,
+  transparent: true,
+  alphaTest: 0.05,
+});
+
+const world = new World().generate(7);
+let chunk = null;
+
+function rebuild() {
+  const geo = buildGeometry(world, THREE);
+  if (chunk) {
+    scene.remove(chunk);
+    chunk.geometry.dispose();
+  }
+  chunk = new THREE.Mesh(geo, material);
+  chunk.frustumCulled = false;
+  scene.add(chunk);
+}
+rebuild();
+
+const spawnY = world.heightAt(48, 48) + 1;
+const player = new Player(world, 48.5, spawnY, 48.5);
+
+const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
+const highlight = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000 }));
+highlight.visible = false;
+scene.add(highlight);
+
+buildHotbar(hotbarEl, atlas, HOTBAR);
+let selected = 0;
+
+const keys = new Set();
+const input = { forward: false, back: false, left: false, right: false, jump: false, sprint: false, down: false };
+
+window.addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (e.code >= 'Digit1' && e.code <= 'Digit9') {
+    const i = Number(e.code.slice(5)) - 1;
+    if (i < HOTBAR.length) { selected = i; selectSlot(hotbarEl, selected); }
+  }
+  if (e.code === 'KeyF') player.fly = !player.fly;
+  if (e.code === 'KeyR') {
+    world.generate(Math.floor(Math.random() * 100000));
+    player.y = world.heightAt(Math.floor(player.x), Math.floor(player.z)) + 1;
+    player.vy = 0;
+    rebuild();
+  }
+  if (e.code === 'Space') e.preventDefault();
+});
+
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+function syncInput() {
+  input.forward = keys.has('KeyW') || keys.has('ArrowUp');
+  input.back = keys.has('KeyS') || keys.has('ArrowDown');
+  input.left = keys.has('KeyA') || keys.has('ArrowLeft');
+  input.right = keys.has('KeyD') || keys.has('ArrowRight');
+  input.jump = keys.has('Space');
+  input.sprint = keys.has('ShiftLeft') && !player.fly;
+  input.down = keys.has('ShiftLeft') && player.fly;
+}
+
+let locked = false;
+playBtn.addEventListener('click', () => renderer.domElement.requestPointerLock());
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === renderer.domElement;
+  menu.style.display = locked ? 'none' : 'grid';
+});
+document.addEventListener('mousemove', (e) => {
+  if (!locked) return;
+  player.yaw -= e.movementX * 0.0022;
+  player.pitch -= e.movementY * 0.0022;
+  const lim = Math.PI / 2 - 0.02;
+  player.pitch = Math.max(-lim, Math.min(lim, player.pitch));
+});
+
+const dir = new THREE.Vector3();
+
+function aim() {
+  dir.set(0, 0, -1).applyEuler(camera.rotation).normalize();
+  return raycast(world, camera.position.x, camera.position.y, camera.position.z, dir.x, dir.y, dir.z, REACH);
+}
+
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (!locked) return;
+  const hit = aim();
+  if (!hit) return;
+  if (e.button === 0) {
+    world.set(hit.x, hit.y, hit.z, 0);
+    rebuild();
+  } else if (e.button === 2) {
+    const px = hit.x + hit.nx, py = hit.y + hit.ny, pz = hit.z + hit.nz;
+    if (world.get(px, py, pz) !== 0) return;
+    const bx = px + 0.5, bz = pz + 0.5;
+    const inX = Math.abs(bx - player.x) < 0.8;
+    const inZ = Math.abs(bz - player.z) < 0.8;
+    const inY = py + 1 > player.y && py < player.y + 1.8;
+    if (inX && inY && inZ) return;
+    world.set(px, py, pz, HOTBAR[selected]);
+    rebuild();
+  }
+});
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const clock = new THREE.Clock();
+let fpsTime = 0, fpsFrames = 0, fps = 0;
+
+function frame() {
+  const dt = clock.getDelta();
+  syncInput();
+  player.update(dt, input);
+
+  camera.position.set(player.x, player.y + EYE, player.z);
+  camera.rotation.y = player.yaw;
+  camera.rotation.x = player.pitch;
+
+  const hit = locked ? aim() : null;
+  if (hit) {
+    highlight.visible = true;
+    highlight.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+  } else {
+    highlight.visible = false;
+  }
+
+  fpsTime += dt;
+  fpsFrames++;
+  if (fpsTime >= 0.5) {
+    fps = Math.round(fpsFrames / fpsTime);
+    fpsTime = 0;
+    fpsFrames = 0;
+  }
+  setHud(hudEl, `fps ${fps}  x ${player.x.toFixed(1)} y ${player.y.toFixed(1)} z ${player.z.toFixed(1)}  ${player.fly ? 'fly' : 'walk'}\nblock: ${BLOCKS[HOTBAR[selected]].name}`);
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+frame();
