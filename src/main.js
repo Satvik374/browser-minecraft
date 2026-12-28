@@ -1,11 +1,14 @@
-// Browser Minecraft: entry point. Wires world, mesh, player, mobs, input and UI together.
+// Browser Minecraft: src/main.js (Atlas)
+// Wires the world, the mesh, the player, the mobs, the save system and the UI.
 
 import * as THREE from 'three';
+import * as WorldModule from './world.js';
 import { BLOCKS, HOTBAR, makeAtlas } from './blocks.js';
 import { World, REACH } from './world.js';
 import { buildGeometry } from './mesh.js';
 import { Player, raycast, EYE } from './player.js';
 import { Mobs } from './mobs.js';
+import { startAutoSave, loadGame, hasSave, DayNight, clearSave } from './save.js';
 import { buildHotbar, selectSlot, setHud } from './ui.js';
 
 const app = document.getElementById('app');
@@ -23,7 +26,6 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb);
 scene.fog = new THREE.Fog(0x87ceeb, 55, 130);
 
-// lights for the mobs (the blocks use their own baked face shades)
 scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7a5a, 1.15));
 const sun = new THREE.DirectionalLight(0xffffff, 1.1);
 sun.position.set(40, 80, 20);
@@ -61,11 +63,45 @@ function rebuild() {
 }
 rebuild();
 
-const spawn = world.spawn || { x: 48.5, z: 48.5 };
-const spawnY = world.heightAt(Math.floor(spawn.x), Math.floor(spawn.z)) + 1;
-const player = new Player(world, spawn.x, spawnY, spawn.z);
+// Spawn on the open flat ground when the world offers one, so the first second
+// is not a wall and a zombie in the face.
+function startPoint() {
+  const f = WorldModule.FLAT;
+  if (f && Number.isFinite(f.x0)) {
+    return { x: (f.x0 + f.x1) / 2 + 0.5, z: (f.z0 + f.z1) / 2 + 0.5 };
+  }
+  return world.spawn || { x: 48.5, z: 48.5 };
+}
+
+const start = startPoint();
+const startY = world.heightAt(Math.floor(start.x), Math.floor(start.z)) + 1;
+const player = new Player(world, start.x, startY, start.z);
 
 const mobs = new Mobs(world, scene, player);
+
+const night = new DayNight({ scene, sun, material });
+
+// Load the saved game, if this browser has one.
+let loaded = false;
+if (hasSave()) {
+  const res = loadGame(world, player);
+  if (res.ok) {
+    loaded = true;
+    rebuild();
+    if (Number.isFinite(res.time)) night.setTime(res.time);
+  }
+}
+
+const autoSave = startAutoSave(world, player, {
+  every: 30,
+  time: () => night.time,
+  onSave: (res) => { lastSave = res; },
+});
+let lastSave = loaded ? { ok: true, quiet: true } : null;
+
+function markDirty() {
+  autoSave.markDirty();
+}
 
 const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
 const highlight = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000 }));
@@ -85,11 +121,17 @@ window.addEventListener('keydown', (e) => {
     if (i < HOTBAR.length) { selected = i; selectSlot(hotbarEl, selected); }
   }
   if (e.code === 'KeyF') player.fly = !player.fly;
-  if (e.code === 'KeyR') {
+  if (e.code === 'KeyK') autoSave.save(false);
+  if (e.code === 'KeyR' && !e.shiftKey) {
     world.generate(Math.floor(Math.random() * 100000));
     player.y = world.heightAt(Math.floor(player.x), Math.floor(player.z)) + 1;
     player.vy = 0;
     rebuild();
+    markDirty();
+  }
+  if (e.code === 'KeyR' && e.shiftKey) {
+    clearSave();
+    markDirty();
   }
   if (e.code === 'Space') e.preventDefault();
 });
@@ -134,6 +176,7 @@ renderer.domElement.addEventListener('mousedown', (e) => {
   if (e.button === 0) {
     world.set(hit.x, hit.y, hit.z, 0);
     rebuild();
+    markDirty();
   } else if (e.button === 2) {
     const px = hit.x + hit.nx, py = hit.y + hit.ny, pz = hit.z + hit.nz;
     if (world.get(px, py, pz) !== 0) return;
@@ -144,6 +187,7 @@ renderer.domElement.addEventListener('mousedown', (e) => {
     if (inX && inY && inZ) return;
     world.set(px, py, pz, HOTBAR[selected]);
     rebuild();
+    markDirty();
   }
 });
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -162,6 +206,8 @@ function frame() {
   syncInput();
   player.update(dt, input);
   mobs.update(dt);
+  night.update(dt);
+  autoSave.update(dt);
 
   camera.position.set(player.x, player.y + EYE, player.z);
   camera.rotation.y = player.yaw;
@@ -182,7 +228,10 @@ function frame() {
     fpsTime = 0;
     fpsFrames = 0;
   }
-  setHud(hudEl, `fps ${fps}  x ${player.x.toFixed(1)} y ${player.y.toFixed(1)} z ${player.z.toFixed(1)}  ${player.fly ? 'fly' : 'walk'}\nblock: ${BLOCKS[HOTBAR[selected]].name}`);
+
+  const saved = autoSave.lastResult;
+  const saveLine = autoSave.dirty ? 'not saved yet' : (saved && saved.ok ? 'saved' : 'save: browser refused');
+  setHud(hudEl, `fps ${fps}  x ${player.x.toFixed(1)} y ${player.y.toFixed(1)} z ${player.z.toFixed(1)}  ${player.fly ? 'fly' : 'walk'}\nblock: ${BLOCKS[HOTBAR[selected]].name}   time ${night.clock()}   ${saveLine}`);
 
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
