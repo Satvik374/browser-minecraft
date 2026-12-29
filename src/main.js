@@ -9,7 +9,7 @@ import { buildGeometry } from './mesh.js';
 import { Player, raycast, EYE } from './player.js';
 import { Mobs } from './mobs.js';
 import { startAutoSave, loadGame, hasSave, DayNight, clearSave } from './save.js';
-import { buildHotbar, selectSlot, setHud } from './ui.js';
+import { buildHotbar, selectSlot, setHud, buildKeyList, setMenuMode } from './ui.js';
 
 const app = document.getElementById('app');
 const menu = document.getElementById('menu');
@@ -121,12 +121,31 @@ highlight.visible = false;
 scene.add(highlight);
 
 buildHotbar(hotbarEl, atlas, HOTBAR);
+buildKeyList(document.getElementById('keys'));
 let selected = 0;
+
+// Paused means the menu is up: no player, mob, day or save step runs.
+// Escape leaves the pointer lock, so the browser pauses us for free.
+let paused = true;
+let started = false;
+menu.style.display = 'grid';
+setMenuMode(menu, playBtn, paused, started);
 
 const keys = new Set();
 const input = { forward: false, back: false, left: false, right: false, jump: false, sprint: false, down: false };
 
+function dropInput() {
+  keys.clear();
+  input.forward = input.back = input.left = input.right = false;
+  input.jump = input.sprint = input.down = false;
+}
+
 window.addEventListener('keydown', (e) => {
+  if (paused) {
+    // Only the resume path matters while the menu is up.
+    if (e.code === 'Enter' || e.code === 'Space') playBtn.click();
+    return;
+  }
   keys.add(e.code);
   if (e.code === 'Space') e.preventDefault();
   if (e.repeat) return;
@@ -165,7 +184,11 @@ let locked = false;
 playBtn.addEventListener('click', () => renderer.domElement.requestPointerLock());
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === renderer.domElement;
-  menu.style.display = locked ? 'none' : 'grid';
+  if (locked) started = true;
+  paused = !locked;
+  if (paused) dropInput();
+  menu.style.display = paused ? 'grid' : 'none';
+  setMenuMode(menu, playBtn, paused, started);
 });
 document.addEventListener('mousemove', (e) => {
   if (!locked) return;
@@ -219,17 +242,19 @@ let fpsTime = 0, fpsFrames = 0, fps = 0;
 
 function frame() {
   const dt = clock.getDelta();
-  syncInput();
-  player.update(dt, input);
-  mobs.update(dt);
-  night.update(dt);
-  autoSave.update(dt);
+  if (!paused) {
+    syncInput();
+    player.update(dt, input);
+    mobs.update(dt);
+    night.update(dt);
+    autoSave.update(dt);
 
-  camera.position.set(player.x, player.y + EYE, player.z);
-  camera.rotation.y = player.yaw;
-  camera.rotation.x = player.pitch;
+    camera.position.set(player.x, player.y + EYE, player.z);
+    camera.rotation.y = player.yaw;
+    camera.rotation.x = player.pitch;
+  }
 
-  const hit = locked ? aim() : null;
+  const hit = locked && !paused ? aim() : null;
   if (hit) {
     highlight.visible = true;
     highlight.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);

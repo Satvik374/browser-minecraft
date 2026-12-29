@@ -1,6 +1,24 @@
-// Hotbar and HUD. Pure DOM, no game logic.
+// Hotbar, HUD and the pause screen. Pure DOM, no game logic.
 
 import { BLOCKS, TILE, ATLAS_COLS } from './blocks.js';
+
+// The real keys of the game, in the order a new player needs them.
+// Keep this list true to the code: main.js and save.js read these keys.
+export const CONTROLS = [
+  { keys: ['W', 'A', 'S', 'D'], action: 'Move' },
+  { keys: ['Space'], action: 'Jump' },
+  { keys: ['Shift'], action: 'Sprint (hold)' },
+  { keys: ['F'], action: 'Fly on and off' },
+  { keys: ['Left click'], action: 'Break a block' },
+  { keys: ['Right click'], action: 'Place a block' },
+  { keys: ['1', 'to', '9'], action: 'Pick a block' },
+  { keys: ['Esc'], action: 'Pause' },
+  { keys: ['K'], action: 'Save now' },
+  { keys: ['F5'], action: 'Save now (same as K)' },
+  { keys: ['F9'], action: 'Load the last save' },
+  { keys: ['R'], action: 'New world' },
+  { keys: ['Shift', 'R'], action: 'Clear the save' },
+];
 
 export function buildHotbar(container, atlas, hotbar) {
   container.innerHTML = '';
@@ -28,4 +46,43 @@ export function selectSlot(container, index) {
 
 export function setHud(el, info) {
   el.textContent = info;
+}
+
+// One row per control: the keys on the left, what they do on the right.
+export function buildKeyList(container, controls = CONTROLS) {
+  if (!container) return;
+  container.innerHTML = '';
+  controls.forEach((row) => {
+    const li = document.createElement('li');
+    const keyCell = document.createElement('span');
+    keyCell.className = 'keys';
+    row.keys.forEach((key, i) => {
+      if (i > 0) {
+        const plus = document.createElement('span');
+        plus.className = 'plus';
+        plus.textContent = key === 'to' ? ' to ' : ' + ';
+        if (key === 'to') { plus.textContent = ' '; }
+        keyCell.appendChild(plus);
+      }
+      if (key === 'to') return;
+      const kbd = document.createElement('kbd');
+      kbd.textContent = key;
+      keyCell.appendChild(kbd);
+    });
+    const what = document.createElement('span');
+    what.className = 'what';
+    what.textContent = row.action;
+    li.appendChild(keyCell);
+    li.appendChild(what);
+    container.appendChild(li);
+  });
+}
+
+// The menu doubles as the pause screen. started false means "not played yet".
+export function setMenuMode(menu, button, paused, started) {
+  if (!menu) return;
+  menu.classList.toggle('paused', !!paused);
+  const title = menu.querySelector('h1');
+  if (title) title.textContent = started ? 'Paused' : 'Browser Minecraft';
+  if (button) button.textContent = started ? 'Resume' : 'Play';
 }

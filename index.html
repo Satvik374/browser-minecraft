@@ -15,10 +15,17 @@
   .slot { width: 46px; height: 46px; border: 2px solid #ffffff55; border-radius: 6px; image-rendering: pixelated; }
   .slot.on { border-color: #fff; background: #ffffff22; }
   #hud { position: fixed; left: 10px; top: 10px; color: #fff; text-shadow: 0 1px 2px #000; font-size: 13px; line-height: 1.5; pointer-events: none; white-space: pre-line; }
-  #menu { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0f14cc; color: #fff; text-align: center; }
+  #menu { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0f14cc; color: #fff; text-align: center; overflow: auto; }
   #menu h1 { font-size: 34px; margin: 0 0 6px; }
   #menu p { margin: 4px 0; color: #cfd8e3; }
+  #keys { list-style: none; margin: 14px auto 0; padding: 0; max-width: 340px; text-align: left; }
+  #keys li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px; border-bottom: 1px solid #ffffff1a; font-size: 14px; }
+  #keys .keys { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  #keys .plus { color: #8b97a5; }
+  #keys kbd { font-family: inherit; font-size: 12px; background: #ffffff1f; border: 1px solid #ffffff33; border-radius: 5px; padding: 1px 6px; min-width: 10px; display: inline-block; }
+  #keys .what { color: #cfd8e3; text-align: right; }
   #play { margin-top: 18px; padding: 12px 26px; font-size: 17px; border: 0; border-radius: 10px; background: #58c15a; color: #08210a; font-weight: 700; cursor: pointer; }
+  #play:focus-visible { outline: 2px solid #7aa2f7; outline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -29,9 +36,8 @@
   <div id="menu">
     <div>
       <h1>Browser Minecraft</h1>
-      <p>Click to play. WASD to move, space to jump, mouse to look.</p>
-      <p>Left click breaks a block. Right click places one. 1 to 9 picks a block.</p>
-      <p>F toggles fly, R resets the world. F5 saves, F9 loads, Shift+R clears the save.</p>
+      <p>Click play. The mouse looks, the keys below do the rest.</p>
+      <ul id="keys"></ul>
       <button id="play">Play</button>
     </div>
   </div>
