@@ -10,6 +10,7 @@ import { Player, raycast, EYE } from './player.js';
 import { Mobs } from './mobs.js';
 import { startAutoSave, loadGame, hasSave, DayNight, clearSave } from './save.js';
 import { buildHotbar, selectSlot, setHud, buildKeyList, setMenuMode, buildHealth } from './ui.js';
+import { TouchState, isTouchLike, mountTouchControls } from './touch.js';
 
 const app = document.getElementById('app');
 const menu = document.getElementById('menu');
@@ -20,6 +21,16 @@ const healthEl = document.getElementById('health');
 const hurtEl = document.getElementById('hurt');
 const deathEl = document.getElementById('death');
 const respawnBtn = document.getElementById('respawn');
+const touchEl = document.getElementById('touch');
+
+// Phones have no pointer lock or WASD: show the touch overlay and start
+// without locking. Desktop behaviour is unchanged.
+const touchMode = isTouchLike();
+const touch = new TouchState();
+if (touchMode) {
+  document.body.classList.add('touch');
+  mountTouchControls(touchEl, touch);
+}
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -112,6 +123,9 @@ function die() {
   health = 0;
   showHealth();
   if (deathEl) deathEl.style.display = 'grid';
+  // Touch has no pointer lock to leave, so stop touch play directly;
+  // respawn() re-enters through the play button.
+  if (touchMode) { touchPlaying = false; paused = true; dropInput(); }
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
@@ -188,11 +202,14 @@ const highlight = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ co
 highlight.visible = false;
 scene.add(highlight);
 
-buildHotbar(hotbarEl, atlas, HOTBAR);
+let selected = 0;
+buildHotbar(hotbarEl, atlas, HOTBAR, (i) => {
+  selected = i;
+  selectSlot(hotbarEl, selected);
+});
 buildKeyList(document.getElementById('keys'));
 showHealth();
 if (respawnBtn) respawnBtn.addEventListener('click', respawn);
-let selected = 0;
 
 // Paused means the menu is up: no player, mob, day or save step runs.
 // Escape leaves the pointer lock, so the browser pauses us for free.
@@ -206,6 +223,7 @@ const input = { forward: false, back: false, left: false, right: false, jump: fa
 
 function dropInput() {
   keys.clear();
+  if (touchMode) touch.cancelAll();
   input.forward = input.back = input.left = input.right = false;
   input.jump = input.sprint = input.down = false;
 }
@@ -246,21 +264,34 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 function syncInput() {
-  input.forward = keys.has('KeyW') || keys.has('ArrowUp');
-  input.back = keys.has('KeyS') || keys.has('ArrowDown');
-  input.left = keys.has('KeyA') || keys.has('ArrowLeft');
-  input.right = keys.has('KeyD') || keys.has('ArrowRight');
-  input.jump = keys.has('Space');
-  input.sprint = keys.has('ShiftLeft') && !player.fly;
-  input.down = keys.has('ShiftLeft') && player.fly;
+  const t = touchMode ? touch.input() : null;
+  input.forward = keys.has('KeyW') || keys.has('ArrowUp') || !!(t && t.forward);
+  input.back = keys.has('KeyS') || keys.has('ArrowDown') || !!(t && t.back);
+  input.left = keys.has('KeyA') || keys.has('ArrowLeft') || !!(t && t.left);
+  input.right = keys.has('KeyD') || keys.has('ArrowRight') || !!(t && t.right);
+  input.jump = keys.has('Space') || !!(t && t.jump);
+  input.sprint = (keys.has('ShiftLeft') || !!(t && t.sprint)) && !player.fly;
+  input.down = (keys.has('ShiftLeft') && player.fly) || !!(t && t.down);
 }
 
 let locked = false;
-playBtn.addEventListener('click', () => renderer.domElement.requestPointerLock());
+let touchPlaying = false;
+const isPlaying = () => locked || touchPlaying;
+playBtn.addEventListener('click', () => {
+  if (touchMode) {
+    touchPlaying = true;
+    started = true;
+    paused = false;
+    menu.style.display = 'none';
+    setMenuMode(menu, playBtn, paused, started);
+  } else {
+    renderer.domElement.requestPointerLock();
+  }
+});
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === renderer.domElement;
   if (locked) started = true;
-  paused = !locked;
+  paused = !locked && !touchPlaying;
   if (paused) dropInput();
   // While dead the death screen stays up instead of the pause menu.
   menu.style.display = paused && !dead ? 'grid' : 'none';
@@ -281,30 +312,54 @@ function aim() {
   return raycast(world, camera.position.x, camera.position.y, camera.position.z, dir.x, dir.y, dir.z, REACH);
 }
 
-renderer.domElement.addEventListener('mousedown', (e) => {
-  if (!locked) return;
-  // A left click on a mob hurts the mob (handled in mobs.js); do not also
-  // break the block behind it.
-  if (e.button === 0 && mobs.pickMob()) return;
+function breakBlock() {
+  // A hit on a mob hurts the mob (handled in mobs.js); do not also break
+  // the block behind it.
+  if (mobs.pickMob()) return;
   const hit = aim();
   if (!hit) return;
-  if (e.button === 0) {
-    world.set(hit.x, hit.y, hit.z, 0);
-    rebuild();
-    markDirty();
-  } else if (e.button === 2) {
-    const px = hit.x + hit.nx, py = hit.y + hit.ny, pz = hit.z + hit.nz;
-    if (world.get(px, py, pz) !== 0) return;
-    const bx = px + 0.5, bz = pz + 0.5;
-    const inX = Math.abs(bx - player.x) < 0.8;
-    const inZ = Math.abs(bz - player.z) < 0.8;
-    const inY = py + 1 > player.y && py < player.y + 1.8;
-    if (inX && inY && inZ) return;
-    world.set(px, py, pz, HOTBAR[selected]);
-    rebuild();
-    markDirty();
-  }
+  world.set(hit.x, hit.y, hit.z, 0);
+  rebuild();
+  markDirty();
+}
+
+function placeBlock() {
+  const hit = aim();
+  if (!hit) return;
+  const px = hit.x + hit.nx, py = hit.y + hit.ny, pz = hit.z + hit.nz;
+  if (world.get(px, py, pz) !== 0) return;
+  const bx = px + 0.5, bz = pz + 0.5;
+  const inX = Math.abs(bx - player.x) < 0.8;
+  const inZ = Math.abs(bz - player.z) < 0.8;
+  const inY = py + 1 > player.y && py < player.y + 1.8;
+  if (inX && inY && inZ) return;
+  world.set(px, py, pz, HOTBAR[selected]);
+  rebuild();
+  markDirty();
+}
+
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (!locked) return;
+  if (e.button === 0) breakBlock();
+  else if (e.button === 2) placeBlock();
 });
+
+// Look-drag: touches that land on the canvas itself (the joystick, buttons
+// and hotbar are separate elements above it) turn the camera.
+if (touchMode) {
+  const el = renderer.domElement;
+  el.style.touchAction = 'none';
+  el.addEventListener('pointerdown', (e) => {
+    if (touchPlaying && e.pointerType === 'touch') touch.lookDown(e.pointerId, e.clientX, e.clientY);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') touch.lookMove(e.pointerId, e.clientX, e.clientY);
+  });
+  const lookEnd = (e) => touch.lookUp(e.pointerId);
+  el.addEventListener('pointerup', lookEnd);
+  el.addEventListener('pointercancel', lookEnd);
+}
+
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('resize', () => {
@@ -316,31 +371,61 @@ window.addEventListener('resize', () => {
 const clock = new THREE.Clock();
 let fpsTime = 0, fpsFrames = 0, fps = 0;
 
+let holdTimer = 0;
+
 function frame() {
   const dt = clock.getDelta();
   if (!paused) {
-    syncInput();
-    player.update(dt, input);
-    mobs.update(dt);
-    zombieTick(dt);
-    night.update(dt);
-    // Health comes back slowly when nothing hits you.
-    if (!dead && health < MAX_HEALTH) {
-      regen += dt;
-      if (regen >= 9) {
-        regen = 0;
-        health = Math.min(MAX_HEALTH, health + 1);
-        showHealth();
+    if (touchMode && touchPlaying) {
+      const look = touch.consumeLook();
+      player.yaw += look.yaw;
+      player.pitch += look.pitch;
+      const lim = Math.PI / 2 - 0.02;
+      player.pitch = Math.max(-lim, Math.min(lim, player.pitch));
+      for (const tap of touch.consumeTaps()) {
+        if (tap === 'break') { breakBlock(); holdTimer = 0.25; }
+        else if (tap === 'place') { placeBlock(); holdTimer = 0.25; }
+        else if (tap === 'fly') player.fly = !player.fly;
+        else if (tap === 'menu') {
+          touchPlaying = false;
+          paused = true;
+          dropInput();
+          menu.style.display = 'grid';
+          setMenuMode(menu, playBtn, paused, started);
+        }
+      }
+      // Holding BREAK/PLACE repeats, like holding the mouse button would.
+      holdTimer -= dt;
+      if (!paused && holdTimer <= 0 && (touch.held.has('break') || touch.held.has('place'))) {
+        if (touch.held.has('break')) breakBlock();
+        if (touch.held.has('place')) placeBlock();
+        holdTimer = 0.25;
       }
     }
-    autoSave.update(dt);
+    if (!paused) {
+      syncInput();
+      player.update(dt, input);
+      mobs.update(dt);
+      zombieTick(dt);
+      night.update(dt);
+      // Health comes back slowly when nothing hits you.
+      if (!dead && health < MAX_HEALTH) {
+        regen += dt;
+        if (regen >= 9) {
+          regen = 0;
+          health = Math.min(MAX_HEALTH, health + 1);
+          showHealth();
+        }
+      }
+      autoSave.update(dt);
 
-    camera.position.set(player.x, player.y + EYE, player.z);
-    camera.rotation.y = player.yaw;
-    camera.rotation.x = player.pitch;
+      camera.position.set(player.x, player.y + EYE, player.z);
+      camera.rotation.y = player.yaw;
+      camera.rotation.x = player.pitch;
+    }
   }
 
-  const hit = locked && !paused ? aim() : null;
+  const hit = isPlaying() && !paused ? aim() : null;
   if (hit) {
     highlight.visible = true;
     highlight.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);

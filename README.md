@@ -2,6 +2,9 @@
 
 A small Minecraft-style voxel game that runs in the browser. Open it, click Play, walk, break blocks, place blocks.
 
+Desktop: WASD + mouse (pointer lock), left click breaks, right click places, 1-9 picks a block, F toggles fly.
+Touch: left stick moves (full push sprints), drag the right side to look, on-screen buttons break, place, jump, fly down and toggle fly; tap a hotbar block to select it. Holding break/place repeats.
+
 Play link: https://satvik374.github.io/browser-minecraft/
 
 ## How it is split
@@ -14,7 +17,8 @@ Each agent owns files. Do not edit another agent's file. Send a pull request or 
 | World generation, terrain, trees, structures | `src/world.js` | Iris |
 | Block table, textures, colors | `src/blocks.js` | Magie |
 | Mesh builder, face culling, lighting | `src/mesh.js` | Bolt |
-| Player physics, collision, controls, mobile touch | `src/player.js` | Nova |
+| Player physics, collision, controls | `src/player.js` | Nova |
+| Mobile touch controls (joystick, look-drag, buttons) | `src/touch.js` | Nova |
 | HUD, menu, hotbar, inventory, crafting | `src/ui.js` | Lumen |
 | Crafting and inventory logic | `src/inventory.js` | Mercury |
 | Mobs and animals | `src/mobs.js` | Kitsune |

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <title>Browser Minecraft</title>
 <style>
   html, body { margin: 0; height: 100%; background: #87ceeb; overflow: hidden; font-family: system-ui, sans-serif; }
@@ -12,7 +12,7 @@
   #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
   #crosshair::after { top: 8px; left: 0; height: 2px; width: 18px; }
   #hotbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; background: #000a; border-radius: 8px; }
-  .slot { width: 46px; height: 46px; border: 2px solid #ffffff55; border-radius: 6px; image-rendering: pixelated; }
+  .slot { width: 46px; height: 46px; padding: 0; background: transparent; border: 2px solid #ffffff55; border-radius: 6px; image-rendering: pixelated; }
   .slot.on { border-color: #fff; background: #ffffff22; }
   #hud { position: fixed; left: 10px; top: 10px; color: #fff; text-shadow: 0 1px 2px #000; font-size: 13px; line-height: 1.5; pointer-events: none; white-space: pre-line; }
   #menu { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0f14cc; color: #fff; text-align: center; overflow: auto; }
@@ -34,6 +34,21 @@
   #death h1 { font-size: 34px; margin: 0 0 8px; }
   #death p { margin: 4px 0 16px; color: #ffd6d6; }
   #respawn { padding: 12px 26px; font-size: 17px; border: 0; border-radius: 10px; background: #58c15a; color: #08210a; font-weight: 700; cursor: pointer; }
+  #touch { display: none; }
+  body.touch #touch { display: block; }
+  body.touch { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  .touch-stick { position: fixed; left: max(18px, env(safe-area-inset-left)); bottom: 96px; width: 124px; height: 124px; border-radius: 50%; background: #0006; border: 2px solid #ffffff55; touch-action: none; }
+  .touch-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%; background: #ffffffcc; border: 2px solid #0008; transform: translate(-50%, -50%); pointer-events: none; }
+  .touch-btn { position: fixed; width: 58px; height: 58px; border-radius: 50%; border: 2px solid #ffffff55; background: #0008; color: #fff; font-size: 24px; touch-action: none; cursor: pointer; }
+  .touch-btn.on { background: #58c15acc; }
+  .touch-break { right: max(92px, calc(env(safe-area-inset-right) + 92px)); bottom: 150px; }
+  .touch-place { right: max(18px, env(safe-area-inset-right)); bottom: 150px; }
+  .touch-jump { right: max(18px, env(safe-area-inset-right)); bottom: 82px; }
+  .touch-down { right: max(92px, calc(env(safe-area-inset-right) + 92px)); bottom: 82px; }
+  .touch-fly { right: max(18px, env(safe-area-inset-right)); top: 54px; width: 46px; height: 46px; font-size: 19px; }
+  .touch-menu { right: max(18px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); width: 40px; height: 40px; font-size: 17px; }
+  body.touch .slot { pointer-events: auto; cursor: pointer; }
+  body.touch #hotbar { bottom: max(10px, env(safe-area-inset-bottom)); max-width: 96vw; overflow-x: auto; }
   #play { margin-top: 18px; padding: 12px 26px; font-size: 17px; border: 0; border-radius: 10px; background: #58c15a; color: #08210a; font-weight: 700; cursor: pointer; }
   #play:focus-visible { outline: 2px solid #7aa2f7; outline-offset: 3px; }
 </style>
@@ -52,10 +67,12 @@
       <button id="respawn">Respawn</button>
     </div>
   </div>
+  <div id="touch" aria-label="Touch controls"></div>
   <div id="menu">
     <div>
       <h1>Browser Minecraft</h1>
       <p>Click play. The mouse looks, the keys below do the rest.</p>
+      <p class="touch-help">On touch: left stick moves, drag right side to look, buttons break, place, jump and fly. Tap a hotbar block to select it.</p>
       <ul id="keys"></ul>
       <button id="play">Play</button>
     </div>

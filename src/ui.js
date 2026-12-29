@@ -20,13 +20,19 @@ export const CONTROLS = [
   { keys: ['Shift', 'R'], action: 'Clear the save' },
 ];
 
-export function buildHotbar(container, atlas, hotbar) {
+export function buildHotbar(container, atlas, hotbar, onSelect) {
   container.innerHTML = '';
   hotbar.forEach((blockId, i) => {
     const def = BLOCKS[blockId];
-    const slot = document.createElement('div');
+    // A real button, so touch and keyboard users can select a block too.
+    const slot = document.createElement('button');
+    slot.type = 'button';
     slot.className = 'slot' + (i === 0 ? ' on' : '');
     slot.title = def.name + '  (' + (i + 1) + ')';
+    slot.setAttribute('aria-label', 'Select ' + def.name);
+    if (typeof onSelect === 'function') {
+      slot.addEventListener('click', () => onSelect(i));
+    }
     const c = document.createElement('canvas');
     c.width = 40; c.height = 40;
     const ctx = c.getContext('2d');
