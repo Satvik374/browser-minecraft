@@ -78,6 +78,25 @@ export function buildKeyList(container, controls = CONTROLS) {
   });
 }
 
+// The health bar. One heart is four health points, so 20 health is five hearts.
+// A heart is full, empty, or half when one or two points are left in it.
+export function buildHealth(container, health, max = 20) {
+  if (!container) return;
+  const hearts = Math.ceil(max / 4);
+  if (container.children.length !== hearts) {
+    container.innerHTML = '';
+    for (let i = 0; i < hearts; i++) {
+      const el = document.createElement('span');
+      el.textContent = '♥';
+      container.appendChild(el);
+    }
+  }
+  [...container.children].forEach((el, i) => {
+    const left = health - i * 4;
+    el.className = left >= 4 ? 'on' : left <= 0 ? 'off' : 'half';
+  });
+}
+
 // The menu doubles as the pause screen. started false means "not played yet".
 export function setMenuMode(menu, button, paused, started) {
   if (!menu) return;

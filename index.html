@@ -24,6 +24,16 @@
   #keys .plus { color: #8b97a5; }
   #keys kbd { font-family: inherit; font-size: 12px; background: #ffffff1f; border: 1px solid #ffffff33; border-radius: 5px; padding: 1px 6px; min-width: 10px; display: inline-block; }
   #keys .what { color: #cfd8e3; text-align: right; }
+  #health { position: fixed; left: 12px; bottom: 76px; display: flex; gap: 3px; pointer-events: none; }
+  #health span { font-size: 22px; line-height: 1; color: #ff4b4b; text-shadow: 0 1px 2px #000; }
+  #health span.half { color: #ff9c9c; }
+  #health span.off { color: #00000055; }
+  #hurt { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, #ff000000 45%, #ff0000aa 100%); opacity: 0; transition: opacity .25s; }
+  #hurt.on { opacity: 1; transition: none; }
+  #death { position: fixed; inset: 0; display: none; place-items: center; background: #3a0000cc; color: #fff; text-align: center; }
+  #death h1 { font-size: 34px; margin: 0 0 8px; }
+  #death p { margin: 4px 0 16px; color: #ffd6d6; }
+  #respawn { padding: 12px 26px; font-size: 17px; border: 0; border-radius: 10px; background: #58c15a; color: #08210a; font-weight: 700; cursor: pointer; }
   #play { margin-top: 18px; padding: 12px 26px; font-size: 17px; border: 0; border-radius: 10px; background: #58c15a; color: #08210a; font-weight: 700; cursor: pointer; }
   #play:focus-visible { outline: 2px solid #7aa2f7; outline-offset: 3px; }
 </style>
@@ -33,6 +43,15 @@
   <div id="crosshair"></div>
   <div id="hud"></div>
   <div id="hotbar"></div>
+  <div id="health"></div>
+  <div id="hurt"></div>
+  <div id="death">
+    <div>
+      <h1>You died</h1>
+      <p>A zombie got you. Press Enter or the button to come back.</p>
+      <button id="respawn">Respawn</button>
+    </div>
+  </div>
   <div id="menu">
     <div>
       <h1>Browser Minecraft</h1>
