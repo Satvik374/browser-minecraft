@@ -9,13 +9,17 @@ import { buildGeometry } from './mesh.js';
 import { Player, raycast, EYE } from './player.js';
 import { Mobs } from './mobs.js';
 import { startAutoSave, loadGame, hasSave, DayNight, clearSave } from './save.js';
-import { buildHotbar, selectSlot, setHud, buildKeyList, setMenuMode } from './ui.js';
+import { buildHotbar, selectSlot, setHud, buildKeyList, setMenuMode, buildHealth } from './ui.js';
 
 const app = document.getElementById('app');
 const menu = document.getElementById('menu');
 const playBtn = document.getElementById('play');
 const hotbarEl = document.getElementById('hotbar');
 const hudEl = document.getElementById('hud');
+const healthEl = document.getElementById('health');
+const hurtEl = document.getElementById('hurt');
+const deathEl = document.getElementById('death');
+const respawnBtn = document.getElementById('respawn');
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -79,6 +83,70 @@ const player = new Player(world, start.x, startY, start.z);
 
 const mobs = new Mobs(world, scene, player);
 
+// Health: a zombie hit takes 3 of the 20 points. Empty means you are dead
+// until you press respawn. Health comes back one point every 9 seconds.
+const MAX_HEALTH = 20;
+let health = MAX_HEALTH;
+let dead = false;
+let regen = 0;
+let hurtTimer = null;
+
+function showHealth() {
+  buildHealth(healthEl, health, MAX_HEALTH);
+}
+
+function takeDamage(damage) {
+  if (dead) return;
+  health = Math.max(0, health - damage);
+  showHealth();
+  if (hurtEl) {
+    hurtEl.classList.add('on');
+    clearTimeout(hurtTimer);
+    hurtTimer = setTimeout(() => hurtEl.classList.remove('on'), 260);
+  }
+  if (health <= 0) die();
+}
+
+function die() {
+  dead = true;
+  health = 0;
+  showHealth();
+  if (deathEl) deathEl.style.display = 'grid';
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
+function respawn() {
+  dead = false;
+  health = MAX_HEALTH;
+  regen = 0;
+  showHealth();
+  if (deathEl) deathEl.style.display = 'none';
+  const s = startPoint();
+  player.x = s.x;
+  player.z = s.z;
+  player.y = world.heightAt(Math.floor(s.x), Math.floor(s.z)) + 1;
+  player.vy = 0;
+  for (const m of mobs.mobs) mobs.placeNear(m);
+  playBtn.click();
+}
+
+// A zombie that reaches you hits you, about once a second. The mobs module
+// keeps the positions, so the check lives here and mobs.js needs no change.
+let attackTimer = 0;
+function zombieTick(dt) {
+  if (attackTimer > 0) attackTimer -= dt;
+  if (attackTimer > 0) return;
+  for (const m of mobs.mobs) {
+    if (m.type !== 'zombie' || m.dead || m.dying > 0) continue;
+    const flat = Math.hypot(m.x - player.x, m.z - player.z);
+    if (flat < 2.0 && Math.abs(m.y - player.y) < 2.5) {
+      attackTimer = 1.1;
+      takeDamage(3);
+      return;
+    }
+  }
+}
+
 const night = new DayNight({ scene, sun, material });
 
 // Load the saved game, if this browser has one.
@@ -122,6 +190,8 @@ scene.add(highlight);
 
 buildHotbar(hotbarEl, atlas, HOTBAR);
 buildKeyList(document.getElementById('keys'));
+showHealth();
+if (respawnBtn) respawnBtn.addEventListener('click', respawn);
 let selected = 0;
 
 // Paused means the menu is up: no player, mob, day or save step runs.
@@ -141,6 +211,11 @@ function dropInput() {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (dead) {
+    // Dead: only respawn, and only when the key is pressed once.
+    if (!e.repeat && (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR')) respawn();
+    return;
+  }
   if (paused) {
     // Only the resume path matters while the menu is up.
     if (e.code === 'Enter' || e.code === 'Space') playBtn.click();
@@ -187,7 +262,8 @@ document.addEventListener('pointerlockchange', () => {
   if (locked) started = true;
   paused = !locked;
   if (paused) dropInput();
-  menu.style.display = paused ? 'grid' : 'none';
+  // While dead the death screen stays up instead of the pause menu.
+  menu.style.display = paused && !dead ? 'grid' : 'none';
   setMenuMode(menu, playBtn, paused, started);
 });
 document.addEventListener('mousemove', (e) => {
@@ -246,7 +322,17 @@ function frame() {
     syncInput();
     player.update(dt, input);
     mobs.update(dt);
+    zombieTick(dt);
     night.update(dt);
+    // Health comes back slowly when nothing hits you.
+    if (!dead && health < MAX_HEALTH) {
+      regen += dt;
+      if (regen >= 9) {
+        regen = 0;
+        health = Math.min(MAX_HEALTH, health + 1);
+        showHealth();
+      }
+    }
     autoSave.update(dt);
 
     camera.position.set(player.x, player.y + EYE, player.z);
