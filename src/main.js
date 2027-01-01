@@ -165,17 +165,19 @@ const night = new DayNight({ scene, sun, material });
 
 // Load the saved game, if this browser has one.
 let loaded = false;
+let recoveredSave = false;
 if (hasSave()) {
   const res = loadGame(world, player);
   if (res.ok) {
     loaded = true;
+    if (res.recovered) recoveredSave = true;
     rebuild();
     if (Number.isFinite(res.time)) night.setTime(res.time);
   }
 }
 
 let lastSave = loaded ? { ok: true, quiet: true } : null;
-let saveLabel = loaded ? 'loaded' : 'not saved yet';
+let saveLabel = recoveredSave ? 'recovered backup save' : loaded ? 'loaded' : 'not saved yet';
 
 const autoSave = startAutoSave(world, player, {
   every: 30,
@@ -188,7 +190,7 @@ const autoSave = startAutoSave(world, player, {
     if (!res || !res.ok) return;
     rebuild();
     if (Number.isFinite(res.time)) night.setTime(res.time);
-    saveLabel = 'loaded';
+    saveLabel = res.recovered ? 'recovered backup save' : 'loaded';
   },
 });
 

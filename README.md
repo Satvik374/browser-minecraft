@@ -41,7 +41,7 @@ The pause screen shows this same list.
 - **Mobs:** pigs wander about, zombies walk at you and hit you. A killed mob comes back after 15 seconds. Each mob has a body, head, eyes, arms and legs.
 - **Health:** 5 hearts and 20 health points. A zombie hit takes 3 points. The screen flashes red when you are hit. Health comes back 1 point every 9 seconds. At 0 health a "You died" screen shows, a zombie stops the game, and Enter, Space, R or the respawn button starts you again at the spawn point with full hearts.
 - **Day and night:** the light changes over time.
-- **Saving:** the game saves to the browser in `localStorage`, with the seed, the time of day, the player and every block you changed. Press K or F5 to save now, F9 to load, Shift + R to clear the save.
+- **Saving:** the game saves to the browser in `localStorage`, with the seed, the time of day, the player and every block you changed. Press K or F5 to save now, F9 to load, Shift + R to clear the save. The previous good save is kept as a backup: if the main save is ever damaged, loading recovers the backup (the HUD says `recovered backup save`) instead of starting over, and a save the browser refuses never destroys the previous one.
 - **Pause:** Esc opens the pause screen and stops the world. Nothing moves while the menu is up.
 - **Touch:** the page detects a touch screen and turns on the on-screen stick and buttons.
 

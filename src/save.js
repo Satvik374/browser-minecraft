@@ -15,11 +15,24 @@
 // The game saves itself every 30 seconds when something changed, and when the
 // tab goes away. Keys: F5 saves now, F9 loads. Pass onSave / onLoad callbacks
 // to startAutoSave when the caller needs to rebuild its scene after a save key.
+//
+// Corruption recovery: the previous good save is kept in a backup slot
+// (SAVE_BACKUP_KEY). Loads validate the save strictly, fall back to the
+// backup when the primary is damaged, and heal the primary from it; a
+// refused (quota) write never destroys the previous save.
 
 import { SX, SY, SZ } from './world.js';
+import { BLOCKS } from './blocks.js';
 
 export const SAVE_KEY = 'bmc.save.v1';
+// The previous good save lives here. If the primary slot is ever damaged
+// (truncated write, hand-edited, an older build), load falls back to this
+// copy instead of treating the game as never saved and letting autosave
+// overwrite the only copy.
+export const SAVE_BACKUP_KEY = 'bmc.save.v1.bak';
 const VERSION = 1;
+// A diff can hold at most one entry per block in the world.
+const MAX_BLOCK_ENTRIES = SX * SY * SZ;
 
 let auto = null;
 
@@ -52,20 +65,69 @@ function packDiff(blocks) {
   return blocks.map((b) => b[0] + ',' + b[1] + ',' + b[2] + ',' + b[3]).join(';');
 }
 
+const INT = /^-?\d+$/;
+
 function unpackDiff(text) {
+  // Strict on purpose: a damaged entry is dropped, never repaired into a
+  // block the player did not place. Coordinates must be inside the world
+  // and ids must be real blocks (world storage is a Uint8Array, so an id
+  // like 999 would silently wrap to an unknown block).
+  const byCell = new Map();
   if (!text) return [];
-  const out = [];
   const parts = String(text).split(';');
+  if (parts.length > MAX_BLOCK_ENTRIES) return null;
   for (const part of parts) {
     if (!part) continue;
     const n = part.split(',');
-    if (n.length !== 4) continue;
+    if (n.length !== 4 || !n.every((v) => INT.test(v))) continue;
     const x = Number(n[0]), y = Number(n[1]), z = Number(n[2]), id = Number(n[3]);
-    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && Number.isFinite(id)) {
-      out.push([x | 0, y | 0, z | 0, id | 0]);
-    }
+    if (x < 0 || x >= SX || y < 0 || y >= SY || z < 0 || z >= SZ) continue;
+    if (id < 0 || id >= BLOCKS.length) continue;
+    byCell.set(x + SX * (z + SZ * y), [x, y, z, id]); // duplicates: last wins
   }
-  return out;
+  return [...byCell.values()];
+}
+
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+// Parse and validate one save slot. Returns null for anything structurally
+// wrong (bad JSON, wrong version, non-integer seed, non-string blocks);
+// salvageable fields (player, time) are clamped back into the world.
+function parseSave(text) {
+  if (!text || typeof text !== 'string') return null;
+  let data;
+  try { data = JSON.parse(text); } catch (e) { return null; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  if (data.v !== VERSION) return null;
+  if (!Number.isInteger(data.seed)) return null;
+  if (typeof data.blocks !== 'string') return null;
+  const blockList = unpackDiff(data.blocks);
+  if (!blockList) return null;
+  data.seed = data.seed | 0;
+  data.blockList = blockList;
+  data.at = typeof data.at === 'string' ? data.at : null;
+  data.time = Number.isFinite(data.time)
+    ? (data.time >= 0 && data.time < 1 ? data.time : ((data.time % 1) + 1) % 1)
+    : null;
+  const p = data.player;
+  if (p && typeof p === 'object' && !Array.isArray(p)
+      && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)) {
+    data.player = {
+      x: clamp(p.x, 0, SX),
+      y: clamp(p.y, 0, SY + 16),
+      z: clamp(p.z, 0, SZ),
+      yaw: Number.isFinite(p.yaw) ? p.yaw : 0,
+      pitch: clamp(Number.isFinite(p.pitch) ? p.pitch : 0, -Math.PI / 2, Math.PI / 2),
+      fly: p.fly === true,
+    };
+  } else {
+    data.player = null;
+  }
+  return data;
+}
+
+function readSlot(storage, key) {
+  try { return storage.getItem(key); } catch (e) { return null; }
 }
 
 function playerData(player) {
@@ -110,15 +172,32 @@ export function saveGame(world, player, opts) {
     return { ok: false, error: 'could not pack the save: ' + e.message };
   }
 
+  // Rotate the current save into the backup slot first, but only if it is
+  // still valid: a corrupt primary must never overwrite the good backup.
+  // The primary is never removed to make room, so a refused write leaves
+  // the previous save intact and loadable.
+  const previous = readSlot(storage, SAVE_KEY);
+  if (previous && parseSave(previous)) {
+    try { storage.setItem(SAVE_BACKUP_KEY, previous); } catch (e) { /* backup is best-effort */ }
+  }
   try {
     storage.setItem(SAVE_KEY, text);
   } catch (e) {
+    // Quota: the backup is the expendable copy. Drop it and retry once.
     try {
-      storage.removeItem(SAVE_KEY);
+      storage.removeItem(SAVE_BACKUP_KEY);
       storage.setItem(SAVE_KEY, text);
     } catch (e2) {
       return { ok: false, error: 'the browser refused the save: ' + e2.message };
     }
+  }
+  if (readSlot(storage, SAVE_KEY) !== text) {
+    // A silently truncated write: put the previous save back if we have it.
+    const backup = readSlot(storage, SAVE_BACKUP_KEY);
+    try {
+      if (backup && parseSave(backup)) storage.setItem(SAVE_KEY, backup);
+    } catch (e) { /* load will still recover from the backup slot */ }
+    return { ok: false, error: 'the browser stored a damaged save' };
   }
   return { ok: true, blocks: blocks.length, bytes: text.length };
 }
@@ -127,43 +206,44 @@ export function saveGame(world, player, opts) {
 export function readSave() {
   const storage = ls();
   if (!storage) return null;
-  let text = null;
-  try {
-    text = storage.getItem(SAVE_KEY);
-  } catch (e) {
-    return null;
-  }
-  if (!text) return null;
-  try {
-    const data = JSON.parse(text);
-    if (!data || typeof data !== 'object') return null;
-    if (data.v !== VERSION) return null;
-    data.blockList = unpackDiff(data.blocks);
-    return data;
-  } catch (e) {
-    return null;
-  }
+  const primary = parseSave(readSlot(storage, SAVE_KEY));
+  if (primary) { primary.recovered = false; return primary; }
+  const backupText = readSlot(storage, SAVE_BACKUP_KEY);
+  const backup = parseSave(backupText);
+  if (backup) { backup.recovered = true; backup.backupText = backupText; return backup; }
+  return null;
 }
 
 export function loadGame(world, player) {
   if (!world) return { ok: false, error: 'no world' };
   const data = readSave();
-  if (!data) return { ok: false, error: 'no save in this browser yet' };
+  if (!data) {
+    const storage = ls();
+    const damaged = storage && (readSlot(storage, SAVE_KEY) || readSlot(storage, SAVE_BACKUP_KEY));
+    return { ok: false, error: damaged ? 'the save in this browser is corrupt' : 'no save in this browser yet' };
+  }
 
-  if (Number.isFinite(data.seed)) world.generate(data.seed);
+  world.generate(data.seed);
   for (const b of data.blockList) world.set(b[0], b[1], b[2], b[3]);
 
   if (player && data.player) {
     const p = data.player;
-    if (Number.isFinite(p.x)) player.x = p.x;
-    if (Number.isFinite(p.y)) player.y = p.y;
-    if (Number.isFinite(p.z)) player.z = p.z;
-    if (Number.isFinite(p.yaw)) player.yaw = p.yaw;
-    if (Number.isFinite(p.pitch)) player.pitch = p.pitch;
-    if (typeof p.fly === 'boolean') player.fly = p.fly;
+    player.x = p.x;
+    player.y = p.y;
+    player.z = p.z;
+    player.yaw = p.yaw;
+    player.pitch = p.pitch;
+    player.fly = p.fly;
     player.vx = 0;
     player.vy = 0;
     player.vz = 0;
+  }
+
+  if (data.recovered) {
+    // Heal the primary slot so the next autosave rotation starts from a
+    // valid save again. Best-effort: the backup remains either way.
+    const storage = ls();
+    try { if (storage) storage.setItem(SAVE_KEY, data.backupText); } catch (e) {}
   }
 
   return {
@@ -172,6 +252,7 @@ export function loadGame(world, player) {
     seed: data.seed,
     time: data.time,
     at: data.at || null,
+    recovered: data.recovered === true,
   };
 }
 
@@ -183,10 +264,8 @@ export function saveInfo() {
   const data = readSave();
   if (!data) return { ok: false, has: false };
   const storage = ls();
-  let bytes = 0;
-  try {
-    bytes = (storage && storage.getItem(SAVE_KEY) || '').length;
-  } catch (e) {}
+  const slot = data.recovered ? SAVE_BACKUP_KEY : SAVE_KEY;
+  const bytes = storage ? (readSlot(storage, slot) || '').length : 0;
   return {
     ok: true,
     has: true,
@@ -195,13 +274,17 @@ export function saveInfo() {
     seed: data.seed,
     time: data.time,
     bytes,
+    recovered: data.recovered === true,
   };
 }
 
 export function clearSave() {
   const storage = ls();
   try {
-    if (storage) storage.removeItem(SAVE_KEY);
+    if (storage) {
+      storage.removeItem(SAVE_KEY);
+      storage.removeItem(SAVE_BACKUP_KEY);
+    }
   } catch (e) {}
   if (auto) auto.dirty = false;
   return { ok: true };
